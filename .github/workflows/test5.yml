@@ -1,12 +1,12 @@
-# smartislosala (test3) - build debug APK
+# smartislosala - build debug APK (works with files at repo root OR a project zip uploaded to the repo root)
 # Fork of Smart Island by Animesh Gupta (GPL-3.0), modified by lolTEAM.
-# Put this file at: .github/workflows/test5.yml
+# Put this file at: .github/workflows/test6.yml
 name: Build smartislosala APK
 
 on:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", "assets/**", "LICENSE"]
+    paths-ignore: ["**/*.md", "LICENSE"]
   workflow_dispatch:
 
 permissions:
@@ -24,29 +24,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Find project (repo root or zip in repo root)
+        id: proj
+        run: |
+          if [ -f gradlew ]; then
+            DIR="."
+          else
+            ZIP=$(ls -1 *.zip 2>/dev/null | head -n1 || true)
+            if [ -z "$ZIP" ]; then
+              echo "::error::No gradlew in repo root and no .zip file in repo root. Upload the project (or test3.zip) to the root of the repo."
+              exit 1
+            fi
+            echo "Using $ZIP"
+            mkdir -p _proj
+            unzip -q "$ZIP" -d _proj
+            GR=$(find _proj -name gradlew | head -n1)
+            if [ -z "$GR" ]; then
+              echo "::error::gradlew not found inside $ZIP"
+              exit 1
+            fi
+            DIR=$(dirname "$GR")
+          fi
+          echo "Project dir: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
 
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
       - name: Build debug APK
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/app-debug.apk out/smartislosala-test3.apk
-          ls -la out
-          echo "APK size: $(du -h out/smartislosala-test3.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          cp "${{ steps.proj.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk" out/smartislosala.apk
+          echo "APK size: $(du -h out/smartislosala.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: smartislosala-apk
-          path: out/smartislosala-test3.apk
+          path: out/smartislosala.apk
           if-no-files-found: error
           retention-days: 30
-          
